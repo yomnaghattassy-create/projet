@@ -1,0 +1,69 @@
+name: CI — Acceptance Tests (SCRUM-21)
+
+on:
+  push:
+    branches: [ main, SCRUM-21-assign-tuteur ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  acceptance-tests:
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: gestion_pfe
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm install
+
+      - name: Seed database schema
+        run: |
+          mysql -h 127.0.0.1 -u root -proot gestion_pfe < database/schema.sql
+
+      - name: Start backend server
+        working-directory: backend
+        env:
+          DB_HOST: 127.0.0.1
+          DB_USER: root
+          DB_PASS: root
+          DB_NAME: gestion_pfe
+          JWT_SECRET: test_secret_ci
+          PORT: 5000
+        run: |
+          npm start &
+          sleep 5   # wait for server to be ready
+
+      - name: Run acceptance tests
+        working-directory: backend
+        run: npm test
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: test-report
+          path: backend/reports/
